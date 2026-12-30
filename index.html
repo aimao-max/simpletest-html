@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>千年回响 · 拾光选择题</title>
+
+<style>
+*{box-sizing:border-box}
+
+body{
+  margin:0;
+  background:linear-gradient(155deg,#102f37,#34615b);
+  color:#283f3c;
+  font:18px/1.7 KaiTi,"Kaiti SC",serif;
+  min-height:100vh;
+  padding:8vh 18px;
+}
+
+main{
+  margin:auto;
+  max-width:500px;
+  background:#faf5e8;
+  border-radius:12px;
+  padding:32px 24px;
+  box-shadow:0 18px 50px #10252255;
+}
+
+small{color:#95613e;letter-spacing:2px}
+
+h1{letter-spacing:6px;margin:12px 0}
+
+button,input{
+  display:block;
+  width:100%;
+  font:inherit;
+  color:inherit;
+  text-align:left;
+  background:transparent;
+  border:1px solid #c8bca2;
+  border-radius:8px;
+  padding:12px 16px;
+  margin:14px 0;
+  cursor:pointer;
+}
+
+button:hover,button:focus,.go{
+  background:#21534e;
+  color:white;
+}
+
+.go{text-align:center}
+
+button:disabled{opacity:.6}
+
+#err{color:#a33826;font-size:16px}
+
+footer{
+  font-size:14px;
+  color:#716959;
+  border-top:1px solid #ded5bf;
+  padding-top:14px;
+  margin-top:26px;
+}
+</style>
+
+<main>
+  <small>拾光选择题　·　流程体验版</small>
+  <h1>千年回响</h1>
+  <section id="view"></section>
+  <div id="err" role="alert"></div>
+  <footer>
+    三道古代情境题 · 仅供趣味体验<br>
+    正式交卷会消耗一次兑换码，请使用测试专用码。
+  </footer>
+</main>
+
+<script>
+// 帽子云 Web 应用核销接口
+const api='https://testweb-10g3t4np.maozi.dev/api/redeem'
+
+const view=document.querySelector('#view')
+const err=document.querySelector('#err')
+
+// 测试题目
+const questions=[
+  [
+    '清晨，你来到江边。渡船将要启程，你想去哪里？',
+    '去远方，看看没见过的山河',
+    '去邻村，看望久别的朋友'
+  ],
+  [
+    '船靠了岸，集市上人声热闹。你会先做什么？',
+    '跟着鼓声去看一场新奇的表演',
+    '坐进茶馆，听老人讲小城的故事'
+  ],
+  [
+    '夜幕降临，河边有人放灯。你会写下什么愿望？',
+    '愿我走遍天下，常有新的发现',
+    '愿我惦念的人，岁岁平安'
+  ]
+]
+
+// 测试结果
+const results=[
+  [
+    '李白',
+    '你对未知的世界充满好奇。像李白一样，眼前的一江春水，也能让你想到远方。愿你常有出发的勇气，也有停下来赏月的闲心。'
+  ],
+  [
+    '白居易',
+    '你善于留意平常日子里的温情。像白居易一样，你愿意听别人讲自己的故事。愿你在照顾他人的同时，也给自己留一盏暖茶。'
+  ]
+]
+
+// 自动读取链接中的验证码
+let code=location.hash.slice(1).trim().toUpperCase()
+let answers=[]
+let busy=false
+
+window.onhashchange=()=>location.reload()
+
+// 创建按钮
+function button(label,action,primary=false){
+  const b=document.createElement('button')
+  b.textContent=label
+  b.onclick=action
+  if(primary)b.className='go'
+  view.append(b)
+}
+
+// 首页
+function home(){
+  view.innerHTML='<p>若生在千年以前，你会与谁相似？</p>'
+
+  if(!/^[A-Z0-9]{8}$/.test(code)){
+    view.innerHTML+=`
+      <input maxlength="8"
+        aria-label="兑换码"
+        placeholder="输入 8 位兑换码"
+        autocomplete="off">
+    `
+
+    button('进入旅程',()=>{
+      const value=view.querySelector('input').value.trim().toUpperCase()
+
+      if(!/^[A-Z0-9]{8}$/.test(value)){
+        err.textContent='请填写 8 位字母或数字。'
+        return
+      }
+
+      location.hash=value
+    },true)
+
+  }else{
+    // 已经完成测试的顾客可以再次查看原结果
+    try{
+      const old=localStorage.getItem('mini.v1.'+code)
+
+      if(old==='0'||old==='1'){
+        return show(Number(old))
+      }
+    }catch{}
+
+    button('开始答题',next,true)
+  }
+}
+
+// 答题流程
+function next(){
+  err.textContent=''
+  const n=answers.length
+
+  if(n===3){
+    view.innerHTML=`
+      <h3>三题已答完</h3>
+      <p>交卷后，本次兑换码不能再次使用。</p>
+    `
+
+    button('确认交卷，查看结果',submit,true)
+
+  }else{
+    const [title,a,b]=questions[n]
+
+    view.innerHTML=`
+      <small>第 ${n+1} / 3 题</small>
+      <h3>${title}</h3>
+    `
+
+    ;[a,b].forEach((label,i)=>{
+      button(label,()=>{
+        answers.push(i)
+        next()
+      })
+    })
+  }
+
+  if(n){
+    button('返回上一题',()=>{
+      if(!busy){
+        answers.pop()
+        next()
+      }
+    })
+  }
+}
+
+// 交卷时调用帽子云接口核销验证码
+async function submit(){
+  if(busy)return
+
+  busy=true
+  err.textContent='正在确认…'
+
+  view.querySelectorAll('button').forEach(b=>b.disabled=true)
+
+  try{
+    const r=await fetch(api,{
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json'
+      },
+      body:JSON.stringify({code})
+    })
+
+    // 验证码不存在或已使用
+    if(r.status===409){
+      err.textContent='兑换码无效或已使用，请核对链接或联系商家。'
+      return
+    }
+
+    // 服务异常
+    if(!r.ok||(await r.json()).ok!==true){
+      err.textContent='服务暂不可用，请稍后再试。'
+      return
+    }
+
+    // 核销成功，计算测试结果
+    const id=Number(answers.reduce((a,b)=>a+b,0)>=2)
+
+    err.textContent=''
+
+    // 保存结果，刷新页面后可以重新查看
+    try{
+      localStorage.setItem('mini.v1.'+code,String(id))
+    }catch{
+      err.textContent='请截图保存结果。'
+    }
+
+    show(id)
+
+  }catch{
+    err.textContent='未收到交卷确认，请检查网络。若提示已使用，请联系商家。'
+
+  }finally{
+    busy=false
+
+    view.querySelectorAll('button').forEach(b=>b.disabled=false)
+  }
+}
+
+// 展示测试报告
+function show(id){
+  const [name,text]=results[id]
+
+  view.innerHTML=`
+    <small>与你相似的古人</small>
+    <h2>${name}</h2>
+    <p>${text}</p>
+    <p>请截图保存本次结果。</p>
+  `
+}
+
+// 初始化网页
+home()
+</script>
+</html>
